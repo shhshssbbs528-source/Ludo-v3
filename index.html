@@ -1,0 +1,998 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Ludo King Board - Max Strategy AI v23</title>
+<style>
+  :root { color-scheme: light dark; --bg:#f4f5f7; --card:#fff; --text:#1d1d1f; --muted:#666; --accent:#3b6fe0; --line:#dcdfe4; --warn:#c0392b; --gold:#d4a017; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) { color-scheme: dark; --bg:#16171b; --card:#22242a; --text:#f2f2f4; --muted:#9a9ca4; --accent:#6d96f0; --line:#3a3d45; --warn:#ff7a6b; --gold:#f0c040; }
+  }
+  :root[data-theme="dark"] { color-scheme: dark; --bg:#16171b; --card:#22242a; --text:#f2f2f4; --muted:#9a9ca4; --accent:#6d96f0; --line:#3a3d45; --warn:#ff7a6b; --gold:#f0c040; }
+  :root { box-sizing: border-box; padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px); }
+  *, *::before, *::after { box-sizing: inherit; }
+  body { margin:0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background:var(--bg); color:var(--text); padding:10px; font-size:15px; }
+  .wrap { max-width: 520px; margin: 0 auto; }
+  h1 { font-size: 1.1rem; margin: 2px 0 8px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:10px; margin-bottom:8px; }
+  .label { font-size:.8rem; color:var(--muted); margin-bottom:6px; }
+  .row { display:flex; gap:6px; flex-wrap:wrap; }
+  button { font-family:inherit; cursor:pointer; }
+  button.opt { flex:1; min-width:44px; padding:10px 0; border:1px solid var(--line); background:var(--card); color:var(--text); border-radius:10px; font-size:1rem; }
+  button.opt.sel { background:var(--accent); color:#fff; border-color:var(--accent); }
+  button.opt:disabled { opacity:.45; }
+  button.dice { font-size:1.2rem; font-weight:700; padding:12px 0; }
+  button.wide { width:100%; padding:12px; border:none; border-radius:10px; background:var(--accent); color:#fff; font-size:1rem; font-weight:600; margin-top:6px; }
+  button.ghost { padding:9px 10px; border:1px solid var(--line); border-radius:10px; background:var(--card); color:var(--text); font-size:.9rem; }
+  button.small { padding:9px 12px; border:1px solid var(--line); border-radius:8px; background:var(--card); color:var(--text); font-size:.95rem; }
+  button.small.primary { background:var(--accent); color:#fff; border-color:var(--accent); }
+  .boardwrap { background:#1d4fa0; border-radius:10px; padding:5px; box-shadow: 0 4px 14px rgba(0,0,0,.25); touch-action: manipulation; -webkit-user-select:none; user-select:none; }
+  .board { width:100%; height:auto; display:block; border-radius:4px; background:#fff; }
+  .turnline { font-size:1.05rem; font-weight:700; margin-bottom:6px; }
+  .msg { font-size:.92rem; min-height:1.2em; }
+  .warn { color:var(--warn); }
+  .best { border:2px solid var(--gold); }
+  .best h2 { margin:0 0 4px; font-size:1.02rem; }
+  .why { color:var(--muted); font-size:.84rem; margin-top:2px; }
+  .move { padding:7px 0; border-bottom:1px solid var(--line); font-size:.9rem; }
+  .move:last-child { border-bottom:none; }
+  .score { float:right; color:var(--muted); font-size:.8rem; text-align:right; white-space:pre-line; }
+  .note { font-size:.74rem; color:var(--muted); margin-top:6px; line-height:1.4; }
+  details { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:8px 10px; margin-bottom:8px; }
+  summary { font-weight:600; cursor:pointer; padding:4px 0; }
+  table.tbl { width:100%; border-collapse:collapse; font-size:.84rem; margin-top:6px; }
+  table.tbl th, table.tbl td { padding:5px 3px; border-bottom:1px solid var(--line); text-align:center; }
+  table.tbl th { color:var(--muted); font-weight:600; }
+  .stat-top { display:flex; gap:10px; flex-wrap:wrap; font-size:.9rem; margin:6px 0; }
+  .stat-top b { font-size:1.05rem; }
+  .hist { display:flex; flex-wrap:wrap; gap:4px; font-size:.8rem; max-height:180px; overflow-y:auto; padding:2px; margin-top:6px; }
+  .chip { padding:3px 7px; border-radius:6px; border:1px solid var(--line); white-space:nowrap; }
+  .sumrow { display:flex; flex-wrap:wrap; gap:6px; margin-top:6px; }
+  .sumchip { padding:8px; border:1px solid var(--line); border-radius:8px; font-size:.84rem; text-align:center; flex:1; min-width:120px; }
+  .sumchip b { display:block; font-size:1.1rem; margin:3px 0; }
+  .seq { font-size:.76rem; color:var(--muted); line-height:1.5; word-break:break-word; max-height:80px; overflow-y:auto; margin-top:4px; }
+  .cutline { font-size:.86rem; padding:5px 0; border-bottom:1px solid var(--line); }
+  .cutline:last-child { border-bottom:none; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Ludo King Board - Max Strategy AI v23</h1>
+
+  <div class="card">
+    <div class="row" id="modeRow"></div>
+    <div class="label" style="margin-top:8px">Tumhara color</div>
+    <div class="row" id="meRow"></div>
+    <div class="label" style="margin-top:8px" id="oppLabel">Opponent ka color</div>
+    <div class="row" id="oppRow"></div>
+  </div>
+
+  <div class="card">
+    <div class="turnline" id="turnLine"></div>
+    <div class="label">Dice (jo roll hua wahi dabao)</div>
+    <div class="row" id="diceRow"></div>
+  </div>
+
+  <div class="boardwrap" id="boardWrap"></div>
+
+  <div class="card" style="margin-top:8px">
+    <div class="msg" id="msg"></div>
+    <div id="skipArea"></div>
+    <div class="why" style="margin-top:6px">Goti par chhota tap = chaal. Goti ko 0.5 second dabao = position badlo (highlight par tap karo).</div>
+  </div>
+
+  <div id="editArea"></div>
+  <div id="aiArea"></div>
+
+  <div class="row" style="margin-bottom:8px">
+    <button class="ghost" id="resetBtn" style="flex:1">Naya game (reset)</button>
+  </div>
+
+  <div id="statsArea"></div>
+
+  <div class="note">
+    Rules: 6 par nikalna aur extra roll, 3 lagatar 6 par turn jaata hai, star aur start arrow par kaat nahi hoti, home lane par kaat nahi hoti, kaat par goti base me jaati hai.
+    AI: greedy scoring + expectimax + Monte Carlo (time-limited) + khatra calculation. Approximation hai, guarantee nahi.
+  </div>
+</div>
+
+<script>
+(function () {
+  const COLORS = ["red", "green", "yellow", "blue"];
+  const LABEL = { red: "Red", green: "Green", yellow: "Yellow", blue: "Blue" };
+  const HEX = { red: "#e91e25", green: "#1ca24d", yellow: "#fdc10d", blue: "#1f8fe2" };
+  const OFF = { red: 0, green: 13, yellow: 26, blue: 39 };
+  const ROT = { red: 0, green: 1, yellow: 2, blue: 3 };
+  const ARROW_DIR = { red: [1, 0], green: [0, 1], yellow: [-1, 0], blue: [0, -1] };
+  const NS = "http://www.w3.org/2000/svg";
+
+  const RAW = [
+    [6,0],[6,1],[6,2],[6,3],[6,4],[6,5],[5,6],[4,6],[3,6],[2,6],[1,6],[0,6],[0,7],[0,8],
+    [1,8],[2,8],[3,8],[4,8],[5,8],[6,9],[6,10],[6,11],[6,12],[6,13],[6,14],[7,14],[8,14],
+    [8,13],[8,12],[8,11],[8,10],[8,9],[9,8],[10,8],[11,8],[12,8],[13,8],[14,8],[14,7],[14,6],
+    [13,6],[12,6],[11,6],[10,6],[9,6],[8,5],[8,4],[8,3],[8,2],[8,1],[8,0],[7,0]
+  ];
+  const TRACK = Array.from({ length: 52 }, (_, k) => RAW[(k + 51) % 52]);
+
+  const STAR_IDX = [2, 10, 15, 23, 28, 36, 41, 49];
+  const ARROW_IDX = [0, 13, 26, 39];
+  const ENTRY_OFF = 2;
+  const SAFE_GLOBAL = new Set([...STAR_IDX, ...ARROW_IDX]);
+  const STAR_SET = new Set(STAR_IDX);
+
+  const CFG = { sims: 160, minSims: 24, horizon: 40, noise: 0.03, timeMs: 3000 };
+  const PRESS_MS = 500;
+  let HARD_DEADLINE = 0;
+
+  const state = {
+    mode: 2, me: "red", opp: "yellow", turn: "red", roll: null, sixes: 0,
+    pieces: { red: [-1,-1,-1,-1], green: [-1,-1,-1,-1], yellow: [-1,-1,-1,-1], blue: [-1,-1,-1,-1] },
+    ai: null, thinking: false, msg: "", winner: null,
+    rolls: [], cuts: [],
+    editSel: null   // { col, i } jab goti select ho placement ke liye
+  };
+
+  // ---------- Geometry ----------
+  function rot(r, c, t) {
+    for (let i = 0; i < t; i++) { const nr = c, nc = 14 - r; r = nr; c = nc; }
+    return [r, c];
+  }
+
+  // ---------- Basics ----------
+  function active() {
+    return state.mode === 4 ? COLORS.slice() : COLORS.filter(c => c === state.me || c === state.opp);
+  }
+  function order() { return active(); }
+  function nextOf(c) { const o = order(); return o[(o.indexOf(c) + 1) % o.length]; }
+
+  function globalOf(c, p) {
+    if (p < 0 || p > 50) return null;
+    return (OFF[c] + ENTRY_OFF + p) % 52;
+  }
+  function cellFor(c, p) {
+    if (p === 57) return [7, 7];
+    if (p > 50) return rot(7, p - 50, ROT[c]);
+    return TRACK[globalOf(c, p)];
+  }
+  function clonePcs(pcs) {
+    const out = {};
+    for (const k in pcs) out[k] = pcs[k].slice();
+    return out;
+  }
+  function describeP(p) {
+    if (p === -1) return "Base";
+    if (p === 57) return "Ghar";
+    if (p > 50) return "Home lane " + (p - 50);
+    return "Step " + p;
+  }
+
+  function legalIdx(pcs, c, roll) {
+    const out = [];
+    if (!roll) return out;
+    for (let i = 0; i < 4; i++) {
+      const p = pcs[c][i];
+      if (p === -1) { if (roll === 6) out.push(i); }
+      else if (p + roll <= 57) out.push(i);
+    }
+    return out;
+  }
+  function legalNow(c, roll) { return legalIdx(state.pieces, c, roll); }
+
+  // ---------- Values ----------
+  function killVal(p) {
+    if (p < 0 || p > 50) return 0;
+    return 5 + Math.pow(p, 2) * 0.1;
+  }
+  function pieceValue(p) {
+    if (p === -1) return 0;
+    if (p === 57) return 500;
+    if (p >= 51) return 200 + (p - 50) * 15;
+    return Math.pow(p, 1.5) * 1.5;
+  }
+  function sideValue(pcs, c) { return pcs[c].reduce((s, p) => s + pieceValue(p), 0); }
+  function finished(pcs, c) { return pcs[c].every(p => p === 57); }
+  function finCount(pcs, c) { return pcs[c].filter(p => p === 57).length; }
+
+  function threatAt(pcs, g, attackers) {
+    if (g === null || SAFE_GLOBAL.has(g)) return 0;
+    const seen = new Set();
+    attackers.forEach(o => {
+      pcs[o].forEach(q => {
+        if (q < 0 || q > 50) return;
+        for (let r = 1; r <= 6; r++) {
+          const t = q + r;
+          if (t > 50) break;
+          if (globalOf(o, t) === g) seen.add(r);
+        }
+      });
+    });
+    return seen.size / 6;
+  }
+
+  function victimsAt(pcs, c, g, ord) {
+    const out = [];
+    ord.forEach(o => {
+      if (o === c) return;
+      pcs[o].forEach((q, j) => { if (globalOf(o, q) === g) out.push({ owner: o, p: q, j }); });
+    });
+    return out;
+  }
+
+  function applyMove(pcs, c, i, roll, ord) {
+    const next = clonePcs(pcs);
+    const p = next[c][i];
+    const np = p === -1 ? 0 : p + roll;
+    next[c][i] = np;
+    const g = globalOf(c, np);
+    const caps = [];
+    if (g !== null && !SAFE_GLOBAL.has(g)) {
+      ord.forEach(o => {
+        if (o === c) return;
+        for (let j = 0; j < 4; j++) {
+          if (globalOf(o, next[o][j]) === g) {
+            caps.push({ owner: o, p: next[o][j] });
+            next[o][j] = -1;
+          }
+        }
+      });
+    }
+    return { pcs: next, caps };
+  }
+
+  function scoreMove(pcs, c, i, roll, ord) {
+    const p = pcs[c][i];
+    const np = p === -1 ? 0 : p + roll;
+    if (np === 57) return 10000;
+    const attackers = ord.filter(o => o !== c);
+    let s = 0;
+    if (p === -1) s += 50;
+    s += (pieceValue(np) - pieceValue(p)) * 1.5;
+    if (np >= 51) s += 100;
+    if (np <= 50) {
+      const g = globalOf(c, np);
+      if (SAFE_GLOBAL.has(g)) {
+        s += 60;
+      } else {
+        victimsAt(pcs, c, g, ord).forEach(v => { s += killVal(v.p) * 2; });
+        s -= threatAt(pcs, g, attackers) * pieceValue(np) * 1.5;
+      }
+    }
+    if (p >= 0 && p <= 50) {
+      const cg = globalOf(c, p);
+      if (!SAFE_GLOBAL.has(cg)) s += threatAt(pcs, cg, attackers) * pieceValue(p) * 1.2;
+    }
+    if (roll === 6) s += 10;
+    return s;
+  }
+
+  function pickMove(pcs, c, roll, legal, ord) {
+    if (!legal.length) return null;
+    if (Math.random() < CFG.noise) return legal[Math.floor(Math.random() * legal.length)];
+    let best = -Infinity, pick = legal[0];
+    legal.forEach(i => {
+      const s = scoreMove(pcs, c, i, roll, ord);
+      if (s > best) { best = s; pick = i; }
+    });
+    return pick;
+  }
+
+  function evalPos(pcs, me, ord) {
+    const opps = ord.filter(o => o !== me);
+    let v = sideValue(pcs, me);
+    if (opps.length) v -= opps.reduce((s, o) => s + sideValue(pcs, o), 0) / opps.length;
+
+    const maxOppFin = opps.length ? Math.max(...opps.map(o => finCount(pcs, o))) : 0;
+    const myFin = finCount(pcs, me);
+    const aggr = maxOppFin > myFin ? 1.5 : 1.0;
+    const def  = myFin > maxOppFin ? 1.5 : 1.0;
+
+    pcs[me].forEach(p => {
+      if (p < 0 || p > 50) return;
+      const g = globalOf(me, p);
+      if (SAFE_GLOBAL.has(g)) { v += 30 + p * 0.3; return; }
+      v -= threatAt(pcs, g, opps) * pieceValue(p) * 1.2 * def;
+    });
+
+    opps.forEach(o => {
+      pcs[o].forEach(q => {
+        if (q < 0 || q > 50) return;
+        const g = globalOf(o, q);
+        if (SAFE_GLOBAL.has(g)) return;
+        v += threatAt(pcs, g, [me]) * killVal(q) * aggr;
+      });
+    });
+    return v;
+  }
+
+  // ---------- Search ----------
+  function rollout(start, me, ord, firstTurn) {
+    let pcs = clonePcs(start);
+    let turn = firstTurn;
+    let sixes = 0;
+    let winner = null;
+    const n = ord.length;
+    for (let ply = 0; ply < CFG.horizon; ply++) {
+      const c = ord[turn];
+      const roll = 1 + Math.floor(Math.random() * 6);
+      if (roll === 6) sixes++; else sixes = 0;
+      if (sixes === 3) { sixes = 0; turn = (turn + 1) % n; continue; }
+      const legal = legalIdx(pcs, c, roll);
+      const pick = pickMove(pcs, c, roll, legal, ord);
+      if (pick === null) { turn = (turn + 1) % n; sixes = 0; continue; }
+      pcs = applyMove(pcs, c, pick, roll, ord).pcs;
+      if (finished(pcs, c)) { winner = c; break; }
+      if (roll === 6) continue;
+      turn = (turn + 1) % n;
+      sixes = 0;
+    }
+    let v;
+    if (winner === me) v = 10000;
+    else if (winner) v = -10000;
+    else v = evalPos(pcs, me, ord);
+    return { v, won: winner === me ? 1 : 0 };
+  }
+
+  function avgRollout(pcs, me, ord, firstTurn) {
+    let sum = 0, w = 0, n = 0;
+    for (let k = 0; k < CFG.sims; k++) {
+      if (n >= CFG.minSims && performance.now() > HARD_DEADLINE) break;
+      const r = rollout(pcs, me, ord, firstTurn);
+      sum += r.v; w += r.won; n++;
+    }
+    return { v: sum / Math.max(n, 1), win: w / Math.max(n, 1) };
+  }
+
+  function chanceValue(pcs, me, ord, nextIdx) {
+    const oppC = ord[nextIdx];
+    const nextTurn = (nextIdx + 1) % ord.length;
+    let v = 0, winRate = 0;
+    for (let r = 1; r <= 6; r++) {
+      const legal = legalIdx(pcs, oppC, r);
+      let s = pcs;
+      if (legal.length) {
+        let bestV = Infinity, bestS = null, oppWin = false;
+        legal.forEach(i => {
+          const a = applyMove(pcs, oppC, i, r, ord).pcs;
+          if (finished(a, oppC)) { oppWin = true; return; }
+          const val = evalPos(a, me, ord);
+          if (val < bestV) { bestV = val; bestS = a; }
+        });
+        if (oppWin) { v += -10000 / 6; continue; }
+        s = bestS;
+      }
+      const res = avgRollout(s, me, ord, nextTurn);
+      v += res.v / 6;
+      winRate += res.win / 6;
+    }
+    return { v, winRate };
+  }
+
+  function explainMove(pcs, c, i, roll, ord) {
+    const reasons = [];
+    const p = pcs[c][i];
+    const np = p === -1 ? 0 : p + roll;
+    const attackers = ord.filter(o => o !== c);
+    if (p === -1) reasons.push("Naya piece nikalo");
+    if (np === 57) reasons.push("Goti ghar pahunch jayegi");
+    else if (np >= 51) reasons.push("Home lane me, ab kaat nahi sakti");
+    if (np <= 50) {
+      const g = globalOf(c, np);
+      if (STAR_SET.has(g)) reasons.push("Star par, safe");
+      else if (SAFE_GLOBAL.has(g)) reasons.push("Start arrow par, safe");
+      else {
+        victimsAt(pcs, c, g, ord).forEach(v => reasons.push("Opponent " + LABEL[v.owner] + " ki goti kaat dogi"));
+        const t = threatAt(pcs, g, attackers);
+        if (t > 0) reasons.push("Khatra: ~" + Math.round(t * 100) + "% dice par opponent hit kar sakta hai");
+      }
+    }
+    if (roll === 6) reasons.push("Roll 6, extra turn milega");
+    return reasons;
+  }
+
+  function evaluate() {
+    const ord = order();
+    const me = state.me;
+    const pcs = state.pieces;
+    const meIdx = ord.indexOf(me);
+    const nextIdx = (meIdx + 1) % ord.length;
+    const results = [];
+
+    HARD_DEADLINE = performance.now() + CFG.timeMs;
+
+    legalIdx(pcs, me, state.roll).forEach(i => {
+      const after = applyMove(pcs, me, i, state.roll, ord).pcs;
+      const p = pcs[me][i];
+      const np = p === -1 ? 0 : p + state.roll;
+      const g = np <= 50 ? globalOf(me, np) : null;
+      const danger = g === null ? 0 : threatAt(pcs, g, ord.filter(o => o !== me));
+      let ev, winRate;
+      if (finished(after, me)) {
+        ev = 10000; winRate = 1;
+      } else if (state.roll === 6) {
+        const res = avgRollout(after, me, ord, meIdx);
+        ev = res.v; winRate = res.win;
+      } else {
+        const ch = chanceValue(after, me, ord, nextIdx);
+        ev = ch.v; winRate = ch.winRate;
+      }
+      results.push({ idx: i, from: p, to: np, ev, winRate, danger, reasons: explainMove(pcs, me, i, state.roll, ord) });
+    });
+    results.sort((x, y) => y.ev - x.ev);
+    return { results, turn: me, roll: state.roll };
+  }
+
+  // ---------- Stats ----------
+  function computeStats() {
+    const total = state.rolls.length;
+    const mine = state.rolls.filter(r => r.by === state.me).length;
+    const rows = [];
+    for (let n = 1; n <= 6; n++) {
+      const idxs = [];
+      state.rolls.forEach((r, k) => { if (r.n === n) idxs.push(k); });
+      const cnt = idxs.length;
+      const mineC = state.rolls.filter(r => r.n === n && r.by === state.me).length;
+      const last = idxs.length ? idxs[idxs.length - 1] : -1;
+      const gap = total - 1 - last;
+      let maxGap = 0, prev = -1;
+      idxs.forEach(k => { maxGap = Math.max(maxGap, k - prev - 1); prev = k; });
+      maxGap = Math.max(maxGap, total - 1 - prev);
+      rows.push({ n, cnt, pct: total ? (cnt / total) * 100 : 0, mineC, oppC: cnt - mineC, gap, maxGap });
+    }
+    return { total, mine, opp: total - mine, rows };
+  }
+
+  const BUCKETS = [[0, 10], [11, 20], [21, 30], [31, 40], [41, 50]];
+  function computeCuts() {
+    const all = state.cuts;
+    const byMe = all.filter(c => c.by === state.me).length;
+    const onMe = all.filter(c => c.victim === state.me).length;
+    const rows = BUCKETS.map(([a, b]) => ({
+      label: a + "-" + b,
+      mine: all.filter(c => c.by === state.me && c.p >= a && c.p <= b).length,
+      onMe: all.filter(c => c.victim === state.me && c.p >= a && c.p <= b).length
+    }));
+    return { total: all.length, byMe, onMe, rows };
+  }
+
+  // ---------- Actions ----------
+  function setRoll(n) {
+    if (state.winner || state.thinking) return;
+    state.rolls.push({ by: state.turn, n });
+    if (n === 6) state.sixes++; else state.sixes = 0;
+    if (state.sixes >= 3) {
+      state.msg = LABEL[state.turn] + " ne teen 6 lagatar daale, turn chala gaya.";
+      state.sixes = 0; state.roll = null; state.ai = null;
+      state.turn = nextOf(state.turn);
+      render();
+      return;
+    }
+    state.roll = n;
+    state.ai = null;
+    const legal = legalNow(state.turn, n);
+    state.msg = legal.length ? "" : LABEL[state.turn] + " ke paas is roll par koi move nahi, Skip karo.";
+    if (state.turn === state.me && legal.length) runAI();
+    else render();
+  }
+
+  function runAI() {
+    state.thinking = true;
+    render();
+    setTimeout(() => {
+      try {
+        state.ai = evaluate();
+      } catch (e) {
+        console.error(e);
+        state.ai = null;
+        state.msg = "AI me error aaya, dobara roll dabao.";
+      }
+      state.thinking = false;
+      render();
+    }, 30);
+  }
+
+  function doMove(c, i) {
+    const a = applyMove(state.pieces, c, i, state.roll, order());
+    state.pieces = a.pcs;
+    a.caps.forEach(cp => state.cuts.push({ by: c, victim: cp.owner, p: cp.p }));
+    const msgs = a.caps.map(cp => LABEL[c] + " ne " + LABEL[cp.owner] + " ki goti (step " + cp.p + ") kaat di");
+    if (finished(state.pieces, c)) {
+      state.winner = c;
+      state.msg = LABEL[c] + " jeet gaya!";
+      state.roll = null; state.ai = null; state.thinking = false; state.sixes = 0;
+      render();
+      return;
+    }
+    const again = state.roll === 6 && state.sixes < 3;
+    state.roll = null;
+    state.ai = null;
+    if (!again) {
+      state.turn = nextOf(c);
+      state.sixes = 0;
+    }
+    const extra = again ? "Roll 6 hai, " + LABEL[c] + " dobara roll karega." : "Ab " + LABEL[state.turn] + " ki baari.";
+    state.msg = (msgs.length ? msgs.join(". ") + ". " : "") + extra;
+    render();
+  }
+
+  function skipTurn() {
+    state.roll = null; state.ai = null; state.sixes = 0;
+    state.turn = nextOf(state.turn);
+    state.msg = "Turn skip. Ab " + LABEL[state.turn] + " ki baari.";
+    render();
+  }
+
+  function resetGame() {
+    state.pieces = { red: [-1,-1,-1,-1], green: [-1,-1,-1,-1], yellow: [-1,-1,-1,-1], blue: [-1,-1,-1,-1] };
+    state.turn = state.me; state.roll = null; state.ai = null; state.sixes = 0;
+    state.winner = null; state.thinking = false; state.editSel = null;
+    state.msg = "Naya game shuru.";
+    render();
+  }
+
+  // ---------- Placement (press-and-hold ke baad) ----------
+  // Selected color ki sab possible jagahen: key "r,c" -> progress, aur "base" -> -1
+  function targetMap(col) {
+    const m = new Map();
+    for (let p = 0; p <= 50; p++) {
+      const [r, c] = TRACK[globalOf(col, p)];
+      m.set(r + "," + c, p);
+    }
+    for (let p = 51; p <= 55; p++) {
+      const [r, c] = rot(7, p - 50, ROT[col]);
+      m.set(r + "," + c, p);
+    }
+    m.set("7,7", 57);
+    m.set("base", -1);
+    return m;
+  }
+
+  function placeAt(key) {
+    const sel = state.editSel;
+    if (!sel) return;
+    const p = targetMap(sel.col).get(key);
+    if (p === undefined) {
+      state.msg = "Yahan goti nahi rakh sakte. Peeli jagah par tap karo.";
+      render();
+      return;
+    }
+    state.pieces[sel.col][sel.i] = p;
+    state.editSel = null;
+    state.ai = null;
+    state.msg = LABEL[sel.col] + " goti " + (sel.i + 1) + " ab " + describeP(p) + " par hai.";
+    if (state.roll !== null && state.turn === state.me && legalNow(state.turn, state.roll).length) runAI();
+    else render();
+  }
+
+  // Press: chhota tap = chaal (ya placement), lamba press = goti select
+  let pressTimer = null, pressFired = false;
+  function startPress(col, i) {
+    pressFired = false;
+    clearTimeout(pressTimer);
+    pressTimer = setTimeout(() => {
+      pressFired = true;
+      state.editSel = { col, i };
+      state.ai = null;
+      state.msg = LABEL[col] + " goti " + (i + 1) + " select ho gayi. Peeli jagah par tap karo.";
+      render();
+    }, PRESS_MS);
+  }
+  function endPress(col, i) {
+    clearTimeout(pressTimer);
+    if (pressFired) return;
+    onPieceClick(col, i);
+  }
+  function cancelPress() { clearTimeout(pressTimer); }
+
+  function onPieceClick(c, i) {
+    if (state.editSel) {
+      // Placement mode: jis goti par tap hua, uski jagah par selected goti chali jaye
+      const p = state.pieces[c][i];
+      if (p === -1) {
+        if (c === state.editSel.col && i === state.editSel.i) placeAt("base");
+        else { state.msg = "Base wali goti par nahi, peeli jagah par tap karo."; render(); }
+        return;
+      }
+      const [r, cc] = cellFor(c, p);
+      placeAt(r + "," + cc);
+      return;
+    }
+    if (state.winner || state.thinking) return;
+    if (c !== state.turn || state.roll === null) return;
+    if (!legalNow(c, state.roll).includes(i)) return;
+    doMove(c, i);
+  }
+
+  // ---------- Drawing ----------
+  function el(tag, cls, text) {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = text;
+    return e;
+  }
+  function svgEl(tag, attrs) {
+    const e = document.createElementNS(NS, tag);
+    for (const k in attrs) e.setAttribute(k, attrs[k]);
+    return e;
+  }
+  function rotPt(X, Y, t) {
+    for (let i = 0; i < t; i++) { const nX = 15 - Y, nY = X; X = nX; Y = nY; }
+    return [X, Y];
+  }
+  function rotBox(x0, y0, x1, y1, t) {
+    const pts = [[x0, y0], [x1, y0], [x0, y1], [x1, y1]].map(([x, y]) => rotPt(x, y, t));
+    const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
+    const mx = Math.min(...xs), my = Math.min(...ys);
+    return { x: mx, y: my, w: Math.max(...xs) - mx, h: Math.max(...ys) - my };
+  }
+  // Base slots: cell ke center par (continuous coordinates)
+  const SLOT_CENTER = [[2.5, 2.5], [4.5, 2.5], [2.5, 4.5], [4.5, 4.5]];
+  function baseXY(col, i) { return rotPt(SLOT_CENTER[i][0], SLOT_CENTER[i][1], ROT[col]); }
+
+  function starPts(cx, cy, outer, inner) {
+    const pts = [];
+    for (let i = 0; i < 10; i++) {
+      const rad = i % 2 ? inner : outer;
+      const ang = -Math.PI / 2 + i * Math.PI / 5;
+      pts.push((cx + rad * Math.cos(ang)).toFixed(3) + "," + (cy + rad * Math.sin(ang)).toFixed(3));
+    }
+    return pts.join(" ");
+  }
+
+  // Bada pin: rad = head ka radius
+  function drawPin(g, cx, cy, col, label, rad) {
+    const top = cy - rad * 0.5;
+    g.appendChild(svgEl("path", {
+      d: `M ${(cx - rad * 0.8).toFixed(3)} ${top.toFixed(3)} L ${cx.toFixed(3)} ${(cy + rad * 1.3).toFixed(3)} L ${(cx + rad * 0.8).toFixed(3)} ${top.toFixed(3)} Z`,
+      fill: HEX[col], stroke: "#ffffff", "stroke-width": 0.04, "stroke-linejoin": "round"
+    }));
+    g.appendChild(svgEl("circle", { cx, cy: top, r: rad, fill: HEX[col], stroke: "#ffffff", "stroke-width": 0.05 }));
+    const t = svgEl("text", {
+      x: cx, y: top + rad * 0.35, "font-size": rad * 0.95, "text-anchor": "middle",
+      fill: "#ffffff", "font-weight": "bold", "font-family": "system-ui, sans-serif"
+    });
+    t.textContent = label;
+    g.appendChild(t);
+  }
+
+  function buildBoard() {
+    const svg = svgEl("svg", { viewBox: "0 0 15 15", class: "board" });
+    svg.addEventListener("contextmenu", e => e.preventDefault());
+    const GRID = "#c4cad3";
+
+    svg.appendChild(svgEl("rect", { x: 0, y: 0, width: 15, height: 15, fill: "#ffffff" }));
+
+    COLORS.forEach(col => {
+      const outer = rotBox(0, 0, 6, 6, ROT[col]);
+      svg.appendChild(svgEl("rect", { x: outer.x, y: outer.y, width: outer.w, height: outer.h, fill: HEX[col] }));
+      const inner = rotBox(1, 1, 5, 5, ROT[col]);
+      svg.appendChild(svgEl("rect", { x: inner.x, y: inner.y, width: inner.w, height: inner.h, fill: "#ffffff" }));
+    });
+
+    TRACK.forEach(([r, c]) => {
+      svg.appendChild(svgEl("rect", { x: c, y: r, width: 1, height: 1, fill: "#ffffff", stroke: GRID, "stroke-width": 0.04 }));
+    });
+
+    COLORS.forEach(col => {
+      for (let k = 1; k <= 5; k++) {
+        const [r, c] = rot(7, k, ROT[col]);
+        svg.appendChild(svgEl("rect", { x: c, y: r, width: 1, height: 1, fill: HEX[col], stroke: GRID, "stroke-width": 0.04 }));
+      }
+    });
+
+    COLORS.forEach(col => {
+      const [r, c] = TRACK[OFF[col]];
+      const cx = c + 0.5, cy = r + 0.5;
+      const [dx, dy] = ARROW_DIR[col];
+      const tip = [cx + dx * 0.34, cy + dy * 0.34];
+      const bX = cx - dx * 0.2, bY = cy - dy * 0.2;
+      const px = -dy * 0.24, py = dx * 0.24;
+      svg.appendChild(svgEl("polygon", {
+        points: [tip, [bX + px, bY + py], [bX - px, bY - py]].map(p => p[0].toFixed(3) + "," + p[1].toFixed(3)).join(" "),
+        fill: HEX[col]
+      }));
+    });
+
+    STAR_IDX.forEach(k => {
+      const [r, c] = TRACK[k];
+      svg.appendChild(svgEl("polygon", {
+        points: starPts(c + 0.5, r + 0.5, 0.36, 0.15),
+        fill: "#ffffff", stroke: "#8a929c", "stroke-width": 0.05, "stroke-linejoin": "round"
+      }));
+    });
+
+    svg.appendChild(svgEl("polygon", { points: "6,6 9,6 7.5,7.5", fill: HEX.green }));
+    svg.appendChild(svgEl("polygon", { points: "9,6 9,9 7.5,7.5", fill: HEX.yellow }));
+    svg.appendChild(svgEl("polygon", { points: "9,9 6,9 7.5,7.5", fill: HEX.blue }));
+    svg.appendChild(svgEl("polygon", { points: "6,9 6,6 7.5,7.5", fill: HEX.red }));
+
+    COLORS.forEach(col => {
+      for (let i = 0; i < 4; i++) {
+        const [x, y] = baseXY(col, i);
+        svg.appendChild(svgEl("circle", { cx: x, cy: y, r: 0.38, fill: "#ffffff", stroke: HEX[col], "stroke-width": 0.1 }));
+      }
+    });
+
+    // Placement highlights: selected goti ki sab possible jagahen
+    if (state.editSel) {
+      const sel = state.editSel;
+      targetMap(sel.col).forEach((p, key) => {
+        if (key === "base") {
+          const [x, y] = baseXY(sel.col, sel.i);
+          const cc = svgEl("circle", { cx: x, cy: y, r: 0.44, fill: "rgba(255,200,0,0.6)", stroke: "#d4a017", "stroke-width": 0.07, style: "cursor:pointer" });
+          cc.addEventListener("click", () => placeAt("base"));
+          svg.appendChild(cc);
+        } else {
+          const [r, c] = key.split(",").map(Number);
+          const rr = svgEl("rect", { x: c, y: r, width: 1, height: 1, fill: "rgba(255,200,0,0.45)", stroke: "#d4a017", "stroke-width": 0.05, style: "cursor:pointer" });
+          rr.addEventListener("click", () => placeAt(key));
+          svg.appendChild(rr);
+        }
+      });
+    }
+
+    const legal = state.roll ? legalNow(state.turn, state.roll) : [];
+    const aiBest = (state.ai && state.ai.roll === state.roll && state.ai.turn === state.turn && state.ai.results.length)
+      ? state.ai.results[0].idx : null;
+
+    const items = [];
+    const groups = {};
+    order().forEach(col => {
+      state.pieces[col].forEach((p, i) => {
+        if (p === -1) {
+          const [x, y] = baseXY(col, i);
+          items.push({ col, i, x, y, rad: 0.38 });
+        } else {
+          const [r, c] = cellFor(col, p);
+          const key = r + "," + c;
+          (groups[key] = groups[key] || []).push({ col, i, x: c + 0.5, y: r + 0.5 });
+        }
+      });
+    });
+    Object.values(groups).forEach(list => {
+      const n = list.length;
+      list.forEach((pc, k) => {
+        let dx = 0, dy = 0, rad = 0.38;
+        if (n === 2) { dx = k === 0 ? -0.22 : 0.22; rad = 0.3; }
+        else if (n >= 3) { dx = k % 2 ? 0.22 : -0.22; dy = k < 2 ? -0.2 : 0.2; rad = 0.24; }
+        items.push({ col: pc.col, i: pc.i, x: pc.x + dx, y: pc.y + dy, rad });
+      });
+    });
+
+    items.forEach(it => {
+      const canMove = !state.editSel && it.col === state.turn && legal.includes(it.i) && !state.winner;
+      const isAi = aiBest === it.i && it.col === state.me && !state.editSel;
+      const isEditSel = state.editSel && state.editSel.col === it.col && state.editSel.i === it.i;
+      const top = it.y - it.rad * 0.5;
+      const g = svgEl("g", { style: "cursor:pointer" });
+      g.addEventListener("pointerdown", () => startPress(it.col, it.i));
+      g.addEventListener("pointerup", () => endPress(it.col, it.i));
+      g.addEventListener("pointerleave", cancelPress);
+      g.addEventListener("pointercancel", cancelPress);
+      g.appendChild(svgEl("circle", { cx: it.x, cy: it.y, r: 0.5, fill: "transparent" }));
+      if (isAi) g.appendChild(svgEl("circle", { cx: it.x, cy: top, r: it.rad + 0.1, fill: "none", stroke: "#d4a017", "stroke-width": 0.07 }));
+      if (canMove) g.appendChild(svgEl("circle", { cx: it.x, cy: top, r: it.rad + 0.06, fill: "none", stroke: "#111", "stroke-width": 0.05, "stroke-dasharray": "0.14 0.12" }));
+      if (isEditSel) g.appendChild(svgEl("circle", { cx: it.x, cy: top, r: it.rad + 0.12, fill: "none", stroke: "#00b3ff", "stroke-width": 0.08 }));
+      drawPin(g, it.x, it.y, it.col, String(it.i + 1), it.rad);
+      svg.appendChild(g);
+    });
+
+    return svg;
+  }
+
+  function btn(label, selected, onclick, disabled, cls) {
+    const b = el("button", (cls || "opt") + (selected ? " sel" : ""), label);
+    b.onclick = onclick;
+    if (disabled) b.disabled = true;
+    return b;
+  }
+
+  function details(title, node, open) {
+    const d = el("details");
+    if (open) d.open = true;
+    d.appendChild(el("summary", null, title));
+    d.appendChild(node);
+    return d;
+  }
+
+  function renderEditPanel() {
+    const box = el("div", "card");
+    const { col, i } = state.editSel;
+    box.appendChild(el("div", "turnline", LABEL[col] + " goti " + (i + 1) + " — abhi: " + describeP(state.pieces[col][i])));
+    box.appendChild(el("div", "label", "Board par peeli jagah par tap karo, goti wahan chali jaayegi. Base ke liye us goti ka base slot, ghar ke liye center."));
+    box.appendChild(btn("Band karo", false, () => { state.editSel = null; state.msg = "Edit band ho gaya."; render(); }, false, "small"));
+    return box;
+  }
+
+  function renderStats() {
+    const wrap = el("div");
+    const s = computeStats();
+    const top = el("div", "stat-top");
+    top.append(
+      el("span", null, "Total: "), el("b", null, String(s.total)),
+      el("span", null, "Tum: "), el("b", null, String(s.mine)),
+      el("span", null, "Opp: "), el("b", null, String(s.opp))
+    );
+    wrap.appendChild(top);
+
+    const t = el("table", "tbl");
+    const head = el("tr");
+    ["No.", "Count", "%", "Tum", "Opp", "Gap", "Max gap"].forEach(h => head.appendChild(el("th", null, h)));
+    t.appendChild(head);
+    s.rows.forEach(r => {
+      const tr = el("tr");
+      [r.n, r.cnt, s.total ? r.pct.toFixed(1) + "%" : "0%", r.mineC, r.oppC, s.total ? r.gap : "-", s.total ? r.maxGap : "-"]
+        .forEach(v => tr.appendChild(el("td", null, String(v))));
+      t.appendChild(tr);
+    });
+    wrap.appendChild(t);
+
+    const mineRolls = state.rolls.filter(r => r.by === state.me);
+    const oppRolls = state.rolls.filter(r => r.by !== state.me);
+    const sumOf = arr => arr.reduce((a, r) => a + r.n, 0);
+    const seqOf = arr => arr.length ? arr.map(r => r.n).join(" + ") + " = " + sumOf(arr) : "Abhi tak koi roll nahi.";
+    const mineSum = sumOf(mineRolls), oppSum = sumOf(oppRolls);
+
+    const sr = el("div", "sumrow");
+    [["Tum (" + mineRolls.length + ")", mineSum, seqOf(mineRolls)],
+     ["Opponent (" + oppRolls.length + ")", oppSum, seqOf(oppRolls)],
+     ["Dono (" + state.rolls.length + ")", mineSum + oppSum, state.rolls.length ? mineSum + " + " + oppSum + " = " + (mineSum + oppSum) : "—"]
+    ].forEach(([title, val, seq]) => {
+      const c = el("div", "sumchip");
+      c.appendChild(el("span", null, title));
+      c.appendChild(el("b", null, String(val)));
+      c.appendChild(el("div", "seq", seq));
+      sr.appendChild(c);
+    });
+    wrap.appendChild(sr);
+
+    const h = el("div", "hist");
+    if (!state.rolls.length) h.appendChild(el("div", "why", "Abhi tak koi roll nahi hua."));
+    state.rolls.forEach((r, k) => {
+      const chip = el("span", "chip", (k + 1) + ". " + r.n + " (" + (r.by === state.me ? "tum" : LABEL[r.by]) + ")");
+      chip.style.color = HEX[r.by];
+      h.appendChild(chip);
+    });
+    wrap.appendChild(h);
+
+    const rb = el("button", "ghost", "Dice stats reset");
+    rb.style.marginTop = "8px";
+    rb.onclick = () => { state.rolls = []; state.msg = "Dice stats reset ho gaye."; render(); };
+    wrap.appendChild(rb);
+    return wrap;
+  }
+
+  function renderCuts() {
+    const wrap = el("div");
+    const s = computeCuts();
+    const top = el("div", "stat-top");
+    top.append(
+      el("span", null, "Total cut: "), el("b", null, String(s.total)),
+      el("span", null, "Tumne kaate: "), el("b", null, String(s.byMe)),
+      el("span", null, "Tumhari goti kati: "), el("b", null, String(s.onMe))
+    );
+    wrap.appendChild(top);
+
+    const t = el("table", "tbl");
+    const head = el("tr");
+    ["Step", "Tumne kaate", "Tumhari kati"].forEach(h => head.appendChild(el("th", null, h)));
+    t.appendChild(head);
+    s.rows.forEach(r => {
+      const tr = el("tr");
+      [r.label, r.mine, r.onMe].forEach(v => tr.appendChild(el("td", null, String(v))));
+      t.appendChild(tr);
+    });
+    wrap.appendChild(t);
+
+    const list = state.cuts.slice(-30).reverse();
+    if (!list.length) wrap.appendChild(el("div", "why", "Abhi tak koi goti nahi kati gayi."));
+    list.forEach(cut => {
+      const who = cut.by === state.me ? "Tumne" : LABEL[cut.by];
+      const vic = cut.victim === state.me ? "tumhari" : LABEL[cut.victim] + " ki";
+      const line = el("div", "cutline");
+      const dot = el("span", null, "● ");
+      dot.style.color = HEX[cut.by];
+      line.appendChild(dot);
+      line.appendChild(document.createTextNode(who + " ne " + vic + " goti ko " + cut.p + " step par kaata"));
+      wrap.appendChild(line);
+    });
+
+    const rb = el("button", "ghost", "Cut stats reset");
+    rb.style.marginTop = "8px";
+    rb.onclick = () => { state.cuts = []; state.msg = "Cut stats reset ho gaye."; render(); };
+    wrap.appendChild(rb);
+    return wrap;
+  }
+
+  // ---------- Render ----------
+  function render() {
+    const modeRow = document.getElementById("modeRow");
+    modeRow.innerHTML = "";
+    modeRow.append(
+      btn("2 Players", state.mode === 2, () => { state.mode = 2; resetGame(); }),
+      btn("4 Players", state.mode === 4, () => { state.mode = 4; resetGame(); })
+    );
+
+    const meRow = document.getElementById("meRow");
+    meRow.innerHTML = "";
+    COLORS.forEach(col => meRow.appendChild(btn(LABEL[col], state.me === col, () => {
+      if (state.opp === col) state.opp = COLORS.find(x => x !== col);
+      state.me = col; resetGame();
+    })));
+
+    const oppRow = document.getElementById("oppRow");
+    oppRow.innerHTML = "";
+    const oppLabel = document.getElementById("oppLabel");
+    oppLabel.style.display = state.mode === 2 ? "" : "none";
+    oppRow.style.display = state.mode === 2 ? "" : "none";
+    if (state.mode === 2) {
+      COLORS.filter(c => c !== state.me).forEach(col => oppRow.appendChild(btn(LABEL[col], state.opp === col, () => {
+        state.opp = col; resetGame();
+      })));
+    }
+
+    const tl = document.getElementById("turnLine");
+    tl.textContent = state.winner ? "Game khatam" : ("Turn: " + LABEL[state.turn] + (state.turn === state.me ? " (tum)" : ""));
+    tl.style.color = HEX[state.turn];
+
+    const diceRow = document.getElementById("diceRow");
+    diceRow.innerHTML = "";
+    for (let n = 1; n <= 6; n++) {
+      diceRow.appendChild(btn(String(n), state.roll === n, () => setRoll(n), !!state.winner || state.thinking || !!state.editSel, "opt dice"));
+    }
+
+    const bw = document.getElementById("boardWrap");
+    bw.innerHTML = "";
+    bw.appendChild(buildBoard());
+
+    const msg = document.getElementById("msg");
+    msg.textContent = state.msg;
+    msg.className = "msg" + (state.msg.includes("koi move") || state.msg.includes("error") || state.msg.includes("nahi rakh") ? " warn" : "");
+
+    const skipArea = document.getElementById("skipArea");
+    skipArea.innerHTML = "";
+    if (state.roll !== null && !state.winner && !state.editSel && legalNow(state.turn, state.roll).length === 0) {
+      skipArea.appendChild(btn("Skip karo", false, skipTurn, false, "wide"));
+    }
+
+    const editArea = document.getElementById("editArea");
+    editArea.innerHTML = "";
+    if (state.editSel) editArea.appendChild(renderEditPanel());
+
+    const aiArea = document.getElementById("aiArea");
+    aiArea.innerHTML = "";
+    if (state.thinking) {
+      aiArea.appendChild(el("div", "card", "Max Strategy AI soch raha hai..."));
+    } else if (!state.editSel && state.ai && state.ai.turn === state.me && state.ai.roll === state.roll && state.roll !== null && state.ai.results.length) {
+      const best = state.ai.results[0];
+      const box = el("div", "card best");
+      box.appendChild(el("h2", null, "Best move: Goti " + (best.idx + 1)));
+      box.appendChild(el("div", "why", (best.from === -1 ? "Base" : describeP(best.from)) + " → " + (best.to === 57 ? "Ghar" : describeP(best.to)) +
+        " | Win ~" + Math.round(best.winRate * 100) + "% | Khatra ~" + Math.round(best.danger * 100) + "%"));
+      box.appendChild(el("div", "why", best.reasons.join(". ") || "Koi khaas fayda ya khatra nahi"));
+      aiArea.appendChild(box);
+
+      const list = el("div", "card");
+      state.ai.results.forEach(m => {
+        const row = el("div", "move");
+        row.appendChild(el("span", "score", "win ~" + Math.round(m.winRate * 100) + "%\nkhatra ~" + Math.round(m.danger * 100) + "%"));
+        row.appendChild(el("b", null, "Goti " + (m.idx + 1)));
+        row.appendChild(document.createTextNode(": " + (m.from === -1 ? "Base" : describeP(m.from)) + " → " + (m.to === 57 ? "Ghar" : describeP(m.to))));
+        row.appendChild(el("div", "why", m.reasons.join(". ") || "Normal move"));
+        list.appendChild(row);
+      });
+      aiArea.appendChild(details("Sab options", list, false));
+    }
+
+    const statsArea = document.getElementById("statsArea");
+    statsArea.innerHTML = "";
+    statsArea.appendChild(details("Dice stats + total jod + roll history (" + state.rolls.length + ")", renderStats(), false));
+    statsArea.appendChild(details("Goti cut stats (" + state.cuts.length + ")", renderCuts(), false));
+  }
+
+  document.getElementById("resetBtn").onclick = resetGame;
+  render();
+})();
+</script>
+</body>
+</html>
